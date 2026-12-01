@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="14" fill="#0D0F12"/>
+  <rect x="6" y="6" width="116" height="116" rx="10" fill="none" stroke="#2B303A" stroke-width="2"/>
+  <g stroke="#1E242E" stroke-width="1.5">
+    <line x1="18" y1="34" x2="110" y2="34"/>
+    <line x1="18" y1="64" x2="110" y2="64"/>
+    <line x1="18" y1="94" x2="110" y2="94"/>
+    <line x1="42" y1="22" x2="42" y2="104"/>
+    <line x1="74" y1="22" x2="74" y2="104"/>
+  </g>
+  <g fill="#FF5500" opacity="0.28">
+    <rect x="22" y="68" width="8" height="34"/>
+    <rect x="34" y="46" width="8" height="56"/>
+    <rect x="46" y="58" width="8" height="44"/>
+    <rect x="58" y="40" width="8" height="62"/>
+    <rect x="70" y="50" width="8" height="52"/>
+    <rect x="82" y="32" width="8" height="70"/>
+    <rect x="94" y="56" width="8" height="46"/>
+  </g>
+  <path d="M18 82 Q30 34 44 58 T72 44 T96 36 L110 66" fill="none" stroke="#FF5500" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M18 84 Q34 52 54 62 T86 50 L110 70" fill="none" stroke="#00D455" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="5 4"/>
+  <circle cx="86" cy="39" r="4.5" fill="#FFE566"/>
+</svg>

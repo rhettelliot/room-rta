@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ROOM RTA // Frequency-Accurate Acoustic Analyzer</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- Full-Screen Three.js WebGL Stage + HiDPI Precision Scale Overlay -->
+  <div id="stage">
+    <canvas id="webgl-canvas"></canvas>
+    <canvas id="hud-canvas"></canvas>
+  </div>
+
+  <div class="hud-hint">HUD HIDDEN · PRESS H TO RESTORE · F FULLSCREEN</div>
+
+  <!-- Top Control Bar -->
+  <header id="topbar" class="ui-chrome">
+    <div class="bar-group">
+      <div class="brand">
+        <span id="status-dot" class="brand-dot"></span>
+        <span class="brand-title">ROOM RTA</span>
+        <span id="sample-meta" class="brand-sub">IDLE · 20 Hz–20 kHz</span>
+      </div>
+
+      <div class="seg" id="view-seg" title="Switch Visualization View (1 / 2 / 3)">
+        <button type="button" data-view="rta" class="active">1 RTA</button>
+        <button type="button" data-view="waterfall">2 3D WATERFALL</button>
+        <button type="button" data-view="ribbon">3 3D RIBBON</button>
+      </div>
+    </div>
+
+    <div class="bar-group">
+      <div class="meter-wrap" title="Live Input Level (dBFS RMS)">
+        <div class="meter-bar"><div id="vu-fill" class="meter-fill"></div></div>
+        <span id="vu-val" class="meter-val">-∞ dB</span>
+      </div>
+
+      <button id="btn-avg" class="btn amber" type="button" title="Accumulate Infinite Power Average for Room Curve (A)">AVG ROOM</button>
+      <button id="btn-snap" class="btn" type="button" title="Capture Current Curve as Reference Snapshot (S)">+ REF</button>
+      <button id="btn-freeze" class="btn rose" type="button" title="Freeze Display (Space)">FREEZE</button>
+      <button id="btn-reset" class="btn" type="button" title="Reset Peaks & Room Average (R)">RESET</button>
+      <button id="btn-drawer" class="btn active" type="button" title="Toggle Settings Drawer (Tab)">CONTROLS</button>
+      <button id="btn-fullscreen" class="btn" type="button" title="Toggle Fullscreen (F)">FULLSCREEN</button>
+    </div>
+  </header>
+
+  <!-- Collapsible Measurement Drawer -->
+  <aside id="drawer" class="ui-chrome">
+    <div class="drawer-scroll">
+      <!-- Input Source -->
+      <section class="sec">
+        <div class="sec-title">
+          <span>AUDIO INPUT</span>
+          <button id="btn-refresh-dev" class="btn" style="padding:2px 6px;font-size:9.5px;" type="button">SCAN</button>
+        </div>
+        <div class="field">
+          <select id="sel-device">
+            <option value="default">Default Microphone / Audio Input</option>
+          </select>
+        </div>
+        <div class="grid-2">
+          <button id="btn-mic-toggle" class="btn green" type="button">START MIC</button>
+          <button id="btn-loopback" class="btn" type="button" title="Route internal test generator directly into FFT for accuracy verification">SELF-TEST</button>
+        </div>
+        <div id="audio-diag" class="status-box">
+          Waiting for input. Raw mode requests AEC/NS/AGC OFF for flat frequency response.
+        </div>
+      </section>
+
+      <!-- Analyzer Accuracy & Scales -->
+      <section class="sec">
+        <div class="sec-title"><span>ANALYZER &amp; ACCURACY</span></div>
+
+        <div class="field">
+          <label>RTA Scale Mode</label>
+          <div class="seg" id="rta-mode-seg" style="width:100%;">
+            <button type="button" data-mode="pink" class="active" style="flex:1;" title="+3 dB/oct constant-Q tilt: flat line for Pink Noise room measurement">PINK RTA (ROOM)</button>
+            <button type="button" data-mode="fft" style="flex:1;" title="Flat FFT magnitude: exact dBFS for Sine tones & White Noise">FFT (SINE/FLAT)</button>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>FFT Size</label>
+            <select id="sel-fft">
+              <option value="4096">4096 (Fast)</option>
+              <option value="8192">8192 (Balanced)</option>
+              <option value="16384" selected>16384 (2.9 Hz/bin)</option>
+              <option value="32768">32768 (1.5 Hz/bin)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Octave Smoothing</label>
+            <select id="sel-smooth">
+              <option value="0">Raw (Exact FFT)</option>
+              <option value="24">1/24 Oct (Modes)</option>
+              <option value="12" selected>1/12 Oct (Room)</option>
+              <option value="6">1/6 Oct (Broad)</option>
+              <option value="3">1/3 Oct (ISO)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label>Weighting</label>
+            <div class="seg" id="weight-seg" style="width:100%;">
+              <button type="button" data-w="Z" class="active" style="flex:1;" title="Flat / Unweighted (IEC Z)">Z</button>
+              <button type="button" data-w="C" style="flex:1;" title="IEC C-Weighting">C</button>
+              <button type="button" data-w="A" style="flex:1;" title="IEC A-Weighting">A</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Freq Range</label>
+            <select id="sel-range">
+              <option value="20-20000" selected>Full (20–20k Hz)</option>
+              <option value="20-500">Bass Modes (20–500)</option>
+              <option value="20-250">Sub/Room (20–250)</option>
+              <option value="100-5000">Mid/Voice (100–5k)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label>Time Averaging</label>
+            <span id="val-avgtime" class="field-val">350 ms</span>
+          </div>
+          <input id="rng-avgtime" class="range-input" type="range" min="0" max="2000" step="25" value="350" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <div class="field-row"><label>Top dB</label><span id="val-dbmax" class="field-val">0</span></div>
+            <input id="rng-dbmax" class="range-input" type="range" min="-40" max="130" step="5" value="0" />
+          </div>
+          <div class="field">
+            <div class="field-row"><label>Floor dB</label><span id="val-dbmin" class="field-val">-100</span></div>
+            <input id="rng-dbmin" class="range-input" type="range" min="-120" max="70" step="5" value="-100" />
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-row">
+            <label>SPL Offset (0 = dBFS)</label>
+            <span id="val-sploff" class="field-val">0 dB</span>
+          </div>
+          <input id="rng-sploff" class="range-input" type="range" min="-20" max="120" step="1" value="0" />
+        </div>
+      </section>
+
+      <!-- Display Overlays & Calibration -->
+      <section class="sec">
+        <div class="sec-title"><span>OVERLAYS &amp; CALIBRATION</span></div>
+        <label class="toggle-row"><span>Show 1/3-Octave Bars</span><input id="chk-bars" type="checkbox" /></label>
+        <label class="toggle-row"><span>Show Peak Hold Trace</span><input id="chk-peak" type="checkbox" checked /></label>
+        <label class="toggle-row"><span>Show Room Mode Callouts</span><input id="chk-modes" type="checkbox" checked /></label>
+        <div class="field">
+          <label>Target Curve Overlay</label>
+          <select id="sel-target">
+            <option value="none" selected>Off</option>
+            <option value="flat">Flat Reference (0 dB)</option>
+            <option value="harman">Harman In-Room Target</option>
+          </select>
+        </div>
+        <div class="field">
+          <div class="field-row">
+            <label>Mic Calibration (.cal / .txt)</label>
+            <span id="cal-status" class="field-val">None</span>
+          </div>
+          <div class="grid-2">
+            <button id="btn-load-cal" class="btn" type="button">LOAD .CAL</button>
+            <button id="btn-clear-cal" class="btn" type="button">CLEAR CAL</button>
+          </div>
+          <input id="file-cal" type="file" accept=".cal,.txt,.frd,.csv" style="display:none;" />
+        </div>
+      </section>
+
+      <!-- Reference Room Signal Generator -->
+      <section class="sec">
+        <div class="sec-title">
+          <span>TEST SIGNAL GENERATOR</span>
+          <span id="gen-state" style="color:var(--text-muted);">OFF</span>
+        </div>
+        <div class="grid-2">
+          <select id="sel-gen-type">
+            <option value="pink" selected>Pink Noise (Room)</option>
+            <option value="sweep">Log Sweep 20–20k</option>
+            <option value="sine">Pure Sine Tone</option>
+            <option value="white">White Noise</option>
+          </select>
+          <button id="btn-gen-toggle" class="btn" type="button">PLAY SIGNAL</button>
+        </div>
+        <div class="field">
+          <div class="field-row">
+            <label>Output Gain</label>
+            <span id="val-gengain" class="field-val">-18 dBFS</span>
+          </div>
+          <input id="rng-gengain" class="range-input" type="range" min="-48" max="-3" step="1" value="-18" />
+        </div>
+        <div id="sine-controls" class="field" style="display:none;">
+          <div class="field-row">
+            <label>Sine Frequency</label>
+            <span id="val-sinefreq" class="field-val">1000 Hz</span>
+          </div>
+          <input id="rng-sinefreq" class="range-input" type="range" min="20" max="20000" step="1" value="1000" />
+          <div class="grid-4">
+            <button type="button" class="btn sine-preset" data-hz="50">50</button>
+            <button type="button" class="btn sine-preset" data-hz="100">100</button>
+            <button type="button" class="btn sine-preset" data-hz="1000">1k</button>
+            <button type="button" class="btn sine-preset" data-hz="4000">4k</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Reference Snapshots & Export -->
+      <section class="sec">
+        <div class="sec-title">
+          <span>SNAPSHOTS &amp; COMPARE</span>
+          <button id="btn-export-csv" class="btn" style="padding:2px 6px;font-size:9.5px;" type="button">CSV</button>
+        </div>
+        <div id="ref-list" class="ref-list">
+          <div class="status-box">Click <strong>+ REF</strong> to save this room position for A/B overlay or Delta view.</div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Bottom Acoustic Telemetry Bar -->
+  <footer id="bottombar" class="ui-chrome">
+    <div class="readout-row">
+      <div class="metric">
+        <span class="metric-label">DOMINANT PEAK</span>
+        <span id="m-peak" class="metric-value cyan">-- Hz</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">BASS MODE PEAK</span>
+        <span id="m-mode-peak" class="metric-value amber">--</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">BASS NULL DIP</span>
+        <span id="m-mode-null" class="metric-value">--</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">ROOM AVG FRAMES</span>
+        <span id="m-avg-info" class="metric-value green">OFF</span>
+      </div>
+    </div>
+
+    <div id="band-pills" class="band-pills" title="6-Band Room Balance relative to Midrange (500 Hz - 2 kHz)">
+      <div class="band-pill" data-band="sub"><span class="b-name">SUB</span><span class="b-val">--</span></div>
+      <div class="band-pill" data-band="bass"><span class="b-name">BASS</span><span class="b-val">--</span></div>
+      <div class="band-pill" data-band="lowmid"><span class="b-name">LO-MID</span><span class="b-val">--</span></div>
+      <div class="band-pill" data-band="mid"><span class="b-name">MID</span><span class="b-val">0.0</span></div>
+      <div class="band-pill" data-band="presence"><span class="b-name">PRES</span><span class="b-val">--</span></div>
+      <div class="band-pill" data-band="air"><span class="b-name">AIR</span><span class="b-val">--</span></div>
+    </div>
+  </footer>
+
+  <!-- Startup Permission Overlay -->
+  <div id="start-overlay">
+    <div class="start-card">
+      <h1>ROOM RTA // ACOUSTIC FIELD</h1>
+      <p>
+        Full-screen, frequency-accurate real-time spectrum analyzer for measuring room response
+        from your listening position. Uses raw float FFT data with browser AEC/NS/AGC disabled.
+      </p>
+      <div class="start-tips">
+        <div class="start-tip"><strong>1. PLACE LAPTOP / MIC</strong>Set laptop or USB measurement mic at ear height in your listening spot.</div>
+        <div class="start-tip"><strong>2. PLAY PINK NOISE</strong>Use your stereo or the built-in Pink Noise / Log Sweep generator.</div>
+        <div class="start-tip"><strong>3. LOCK ROOM CURVE</strong>Hit AVG ROOM (A) for 5–10s to settle noise into a clean room response.</div>
+        <div class="start-tip"><strong>4. INSPECT &amp; COMPARE</strong>Hover or drag anywhere for exact Hz, dB &amp; wall distance (λ/2). Save + REF.</div>
+      </div>
+      <div id="start-error"></div>
+      <div class="start-actions">
+        <button id="btn-start-mic" class="start-primary" type="button">ENABLE MICROPHONE &amp; START</button>
+        <button id="btn-start-selftest" class="start-secondary" type="button">INTERNAL TEST SIGNAL</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
